@@ -256,7 +256,7 @@ const logIt=a=>{S.log.push({at:new Date().toLocaleString('id-ID'),who:S.user,act
 const pending=()=>[...S.tx.map((x,i)=>({x,key:'t:'+i,label:'Biaya: '+x.party,total:x.total})).filter(y=>y.x.type==='biaya'),...R('kas').map(x=>({x,key:'k:'+x.id,label:'Kas keluar: '+x.ket,total:idr(x)}))].filter(y=>y.x.approval==='Menunggu');
 function bankLines(){const r=[];journal().forEach(j=>j.l.forEach(([a,d,c])=>{if(a==='Bank'&&(d||c))r.push({key:(j.date+j.desc+(d-c)).replace(/[^\w-]/g,''),date:j.date,desc:j.desc,v:d-c})}));return r}
 let S;try{S=clean(JSON.parse(localStorage.getItem(KEY)||localStorage.getItem('tertib-kafe-v1')))}catch(e){S=clean(seed());demoModules()}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){msg='Penyimpanan browser penuh. Unduh cadangan sekarang.';bad=true}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){msg='Penyimpanan browser penuh. Unduh cadangan sekarang.';bad=true}window.awan?.()};
 const no=i=>{const t=S.tx[i];return {jual:'INV',beli:'BL',biaya:'BY',buang:'BB'}[t.type]+'-'+String(S.tx.slice(0,+i+1).filter(x=>x.type===t.type).length).padStart(4,'0')};
 
 const BASE={Aset:['Kas','Bank','Piutang usaha','Persediaan bahan','Aset tetap','Akumulasi penyusutan'],Kewajiban:['Utang usaha','Utang PB1','Utang bank','Utang potongan gaji'],Modal:['Modal'],Pendapatan:['Penjualan','Pendapatan jasa','Pendapatan lain'],Beban:['HPP',...EXP.map(x=>'Beban '+x),'Bahan terbuang','Beban Bunga','Beban Penyusutan']};
@@ -366,12 +366,12 @@ const waktu=()=>new Date().toLocaleString('id-ID',{dateStyle:'medium',timeStyle:
 const rentang=d=>{const t=(d.tx||[]).map(x=>x.date).filter(Boolean).sort(),f=x=>new Date(x).toLocaleDateString('id-ID',{dateStyle:'medium'});return t.length?`${f(t[0])} s.d. ${f(t[t.length-1])} · ${t.length} transaksi`:'belum ada transaksi'};
 let daftar=false;
 const daftarHtml=()=>`<div class="card"><h2>Data tersimpan</h2>${snaps().map((x,i)=>`<p><b>Disimpan ${esc(x.at)}</b><br><span class="mut">Data ${esc(rentang(x.data))}</span><br><button type="button" class="btn ghost" data-back="${i}">Pakai data ini</button> <button type="button" class="btn ghost" data-hapus="${i}">Hapus</button></p>`).join('')||'<p class="mut">Belum ada simpanan.</p>'}<p><b>Default (setelan awal)</b><br><span class="mut">Data contoh bawaan aplikasi</span><br><button type="button" class="btn ghost" data-factory="1">Pakai default</button></p></div>`;
-const AKUN={admin:'admin123',viewer:'viewer123'};
+const AKUN={};
 /* ISI DUA BARIS INI dari Supabase (jangan pakai secret/service_role key) */
-const SB_URL='';
-const SB_KEY='';
+const SB_URL='https://muuvnshifqtstvpjrwhv.supabase.co';
+const SB_KEY='sb_publishable_0jYRLhgcR0STvh7leA6h7A_UwWRIWMI';
 const sb=async(path,body)=>{const r=await fetch(SB_URL.replace(/\/$/,'')+'/auth/v1/'+path,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)}),d=await r.json();if(!r.ok)throw new Error(d.msg||d.error_description||'Gagal menghubungi Supabase.');return d};
-let session='';try{const x=sessionStorage.getItem('febi-sesi');if(Object.hasOwn(AKUN,x))session=x}catch(e){}
+let session='';try{const x=sessionStorage.getItem('febi-sesi');if((x==='admin'||x==='viewer')&&sessionStorage.getItem('febi-token'))session=x}catch(e){}
 const role=()=>(R('pengguna').find(x=>x.name===S.user)||{}).role||'Pemilik';
 const allowed=k=>k==='semua'||!ROLE[role()]||ROLE[role()].includes(k);
 let branch=S.branch,cur='beranda',cart={},cat='Semua',pay='Tunai',disc=0,who='',edit='',tab='Keuangan',acc='Kas',from=ago(30),to=today(),msg='',bad=false,last=null;
@@ -521,7 +521,7 @@ document.getElementById('reg-form').addEventListener('submit',async e=>{e.preven
 document.getElementById('login-form').addEventListener('submit',e=>{
  const f=e.target,u=f.elements.u.value.trim().toLowerCase(),err=document.getElementById('login-err');
  const masuk=who=>{session=who;err.textContent='';f.reset();cur='beranda';cart={};msg='';edit='';showSession();};
- if(SB_URL){err.textContent='Memproses…';sb('token?grant_type=password',{email:u,password:f.elements.p.value}).then(d=>masuk(d.user.app_metadata.role==='admin'?'admin':'viewer')).catch(x=>{err.textContent=x.message})}
+ if(SB_URL){err.textContent='Memproses…';sb('token?grant_type=password',{email:u,password:f.elements.p.value}).then(d=>{setTok(d);masuk(d.user.app_metadata.role==='admin'?'admin':'viewer');tarik()}).catch(x=>{err.textContent=x.message})}
  else if(Object.hasOwn(AKUN,u)&&AKUN[u]===f.elements.p.value)masuk(u);
  else err.textContent='Username atau password salah.';
 });
@@ -540,12 +540,44 @@ addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
  if(t.dataset.factory){e.stopImmediatePropagation();if(session!=='admin')return;
   if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Semua data dihapus. Klik lagi';return}
   S=clean(seed());demoModules();cart={};edit='';cur='beranda';msg='Sistem sudah kembali ke setelan awal.';bad=false;idb('clear');save();render();return}
- if(t.dataset.logout){session='';cart={};showSession();return}
+ if(t.dataset.logout){setTok(null);versi=null;siap=false;session='';cart={};showSession();return}
  if(session==='viewer'&&UBAH.some(k=>k in t.dataset))e.stopImmediatePropagation();
 },true);
 addEventListener('change',e=>{const x=e.target;if(session==='viewer'&&(x.dataset.clr||['f-stmt','f-who','f-disc'].includes(x.id)))e.stopImmediatePropagation()},true);
 addEventListener('submit',e=>{if(session==='viewer'&&e.target.id!=='login-form'){e.preventDefault();e.stopImmediatePropagation()}},true);
 showSession();
+/* sinkron data ke tabel app_state di Supabase */
+let siap=false,versi=null,terkirim='',timer=0,antre=Promise.resolve();
+const getTok=()=>{try{return JSON.parse(sessionStorage.getItem('febi-token'))}catch(e){return null}};
+function setTok(d){try{d?sessionStorage.setItem('febi-token',JSON.stringify({a:d.access_token,r:d.refresh_token})):sessionStorage.removeItem('febi-token')}catch(e){}}
+async function db(query,opt={},ulang=true){
+  const t=getTok();if(!t)throw new Error('Silakan masuk lagi.');
+  const r=await fetch(SB_URL+'/rest/v1/app_state'+query,{...opt,cache:'no-store',headers:{apikey:SB_KEY,Authorization:'Bearer '+t.a,'Content-Type':'application/json',Prefer:'return=representation'}});
+  if(r.status===401&&ulang){setTok(await sb('token?grant_type=refresh_token',{refresh_token:t.r}));return db(query,opt,false)}
+  const d=await r.json();if(!r.ok)throw new Error(d.message||'Database gagal.');return d;
+}
+async function ambil(){
+  const [row]=await db('?id=eq.1&select=data,updated_at');
+  if(row&&row.updated_at!==versi){S=clean(row.data);versi=row.updated_at;terkirim=JSON.stringify(S);branch=S.branch;cart={};edit='';localStorage.setItem(KEY,terkirim);render()}
+  return row;
+}
+async function tarik(){
+  try{const row=await ambil();siap=true;if(!row)await kirim()}
+  catch(e){say('Data online belum bisa dimuat: '+e.message,true)}
+}
+async function kirim(){
+  const isi=JSON.stringify(S);
+  if(!siap||session!=='admin'||isi===terkirim)return;
+  try{
+    const body=JSON.stringify({id:1,data:JSON.parse(isi),updated_at:new Date().toISOString()});
+    const [row]=versi?await db('?id=eq.1&updated_at=eq.'+encodeURIComponent(versi),{method:'PATCH',body}):await db('',{method:'POST',body});
+    if(!row){versi=null;await ambil();say('Data sudah diubah di perangkat lain. Data terbaru dimuat, ulangi perubahan terakhir.',true);return}
+    versi=row.updated_at;terkirim=isi;
+  }catch(e){say('Belum tersimpan online: '+e.message,true)}
+}
+window.awan=()=>{clearTimeout(timer);timer=setTimeout(()=>{timer=0;antre=antre.then(kirim)},600)};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&session&&!timer)antre=antre.then(async()=>{if(!siap||JSON.stringify(S)===terkirim||session!=='admin')await tarik();else await kirim()})});
+if(session)tarik();
 </script>
 
 </body></html>
