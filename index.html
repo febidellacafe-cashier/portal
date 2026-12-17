@@ -519,7 +519,7 @@ document.getElementById('reg-form').addEventListener('submit',async e=>{e.preven
  if(!SB_URL||!SB_KEY){err.textContent='Pendaftaran belum aktif: Supabase belum disambungkan.';return}
  if(v.p.value!==v.p2.value){err.textContent='Ulangi password belum sama.';return}
  btn.disabled=true;
- try{await sb('signup',{email:v.email.value.trim(),password:v.p.value,data:{nama:v.nama.value.trim()}});f.reset();pilihTab('login');err.textContent='Pendaftaran terkirim. Cek email kalau diminta konfirmasi, lalu masuk.'}
+ try{await sb('signup?redirect_to='+encodeURIComponent('https://febidellacafe-cashier.github.io/portal/'),{email:v.email.value.trim(),password:v.p.value,data:{nama:v.nama.value.trim()}});f.reset();pilihTab('login');err.textContent='Pendaftaran terkirim. Cek email kalau diminta konfirmasi, lalu masuk.'}
  catch(x){err.textContent=x.message}
  btn.disabled=false});
 document.getElementById('login-form').addEventListener('submit',e=>{
